@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>KosabaOS on Wasm (riscv-rust)</title>
+<link rel="stylesheet" href="xtermjs/xterm.css">
+<script src="xtermjs/xterm.js"></script>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font-family: sans-serif; }
+  header { padding: 8px 12px; font-size: 14px; }
+  #terminal { height: calc(100vh - 44px); }
+</style>
+</head>
+<body>
+<header>KosabaOS (RISC-V) on WebAssembly — riscv-rust emulator + OpenSBI.
+  起動まで少し時間がかかります。プロンプト <code>nish&gt;</code> が出たら <code>help</code> や <code>ls</code> をどうぞ。
+  <code>run uux.elf wiki KosabaOS</code> で Wikipedia の要約をホストブリッジ経由で引けます。</header>
+<div id="terminal"></div>
+<script type="module">
+import init, { WasmRiscv } from './pkg/riscv_emu_rust_wasm.js';
+
+const terminal = new Terminal({ cursorBlink: true, convertEol: true, cols: 100, rows: 32 });
+terminal.open(document.getElementById('terminal'));
+terminal.writeln('Loading KosabaOS...');
+
+await init();
+const resp = await fetch('kosabaos.elf');
+const elf = new Uint8Array(await resp.arrayBuffer());
+
+const riscv = WasmRiscv.new();
+riscv.setup_program(elf);
+
+const encoder = new TextEncoder();
+terminal.onData(data => {
+  for (const b of encoder.encode(data)) riscv.put_input(b);
+});
+
+const decoder = new TextDecoder();
+function drainOutput() {
+  const bytes = [];
+  for (;;) {
+    const b = riscv.get_output();
+    if (b === 0) break;
+    bytes.push(b);
+  }
+  if (bytes.length > 0) {
+    terminal.write(decoder.decode(new Uint8Array(bytes), { stream: true }));
+  }
+}
+
+// --- Host bridge (doc/host-bridge-design.md) ---
+// The guest writes a request line ("wiki <term>\n") to the
+// bridge device; we poll it between run slices, fetch on the
+// host side, and put the response back. Services are a
+// whitelist: arbitrary URLs are not fetched.
+let bridgeBuf = [];
+let bridgeBusy = false;
+
+function bridgeRespond(text) {
+  riscv.bridge_put_response(encoder.encode(text));
+  riscv.bridge_response_done();
+}
+
+function bridgeRespondOk(body) {
+  let bytes = encoder.encode(body);
+  const CAP = 64 * 1024;
+  if (bytes.length > CAP) {
+    // Truncate on a byte cap; decode/encode round-trip drops
+    // a split multi-byte character at the cut.
+    bytes = encoder.encode(decoder.decode(bytes.slice(0, CAP)));
+  }
+  riscv.bridge_put_response(encoder.encode(`OK ${bytes.length}\n`));
+  riscv.bridge_put_response(bytes);
+  riscv.bridge_response_done();
+}
+
+async function handleBridgeRequest(line) {
+  const sp = line.indexOf(' ');
+  const service = sp < 0 ? line : line.slice(0, sp);
+  const arg = sp < 0 ? '' : line.slice(sp + 1).trim();
+  try {
+    if (service === 'wiki') {
+      if (!arg) { bridgeRespond('ERR usage: wiki <term>\n'); return; }
+      const url = 'https://ja.wikipedia.org/w/api.php?action=query' +
+        '&prop=extracts&exintro=1&explaintext=1&redirects=1' +
+        '&format=json&formatversion=2&origin=*' +
+        '&titles=' + encodeURIComponent(arg);
+      const resp = await fetch(url,
+        { signal: AbortSignal.timeout(10000) });
+      if (!resp.ok) {
+        bridgeRespond(`ERR http ${resp.status}\n`);
+        return;
+      }
+      const data = await resp.json();
+      const page = data && data.query && data.query.pages &&
+        data.query.pages[0];
+      if (!page || page.missing || !page.extract) {
+        bridgeRespond(`ERR not found: ${arg}\n`);
+        return;
+      }
+      bridgeRespondOk(`${page.title}\n${page.extract}\n`);
+    } else {
+      bridgeRespond(`ERR unknown service: ${service}\n`);
+    }
+  } catch (e) {
+    if (e && e.name === 'TimeoutError') {
+      bridgeRespond('ERR timeout\n');
+    } else {
+      bridgeRespond('ERR fetch failed\n');
+    }
+  }
+}
+
+function pollBridge() {
+  const req = riscv.bridge_take_request();
+  if (req.length === 0) return;
+  for (const b of req) bridgeBuf.push(b);
+  const nl = bridgeBuf.indexOf(10); // '\n'
+  if (nl < 0 || bridgeBusy) return;
+  const line = decoder.decode(
+    new Uint8Array(bridgeBuf.slice(0, nl))).trim();
+  bridgeBuf = bridgeBuf.slice(nl + 1);
+  bridgeBusy = true;
+  handleBridgeRequest(line).finally(() => { bridgeBusy = false; });
+}
+
+// Run the emulator in time slices so the page stays responsive.
+function runSlice() {
+  const start = performance.now();
+  while (performance.now() - start < 12) {
+    riscv.run_cycles(200000);
+    drainOutput();
+    pollBridge();
+  }
+  setTimeout(runSlice, 0);
+}
+runSlice();
+terminal.focus();
+</script>
+</body>
+</html>
