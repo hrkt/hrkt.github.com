@@ -51,13 +51,13 @@ document.addEventListener('keydown', e => {
     const c = e.key.toLowerCase().charCodeAt(0) - 96;
     if (c >= 1 && c <= 26) data = String.fromCharCode(c);
   } else if (e.key === 'Enter') data = '\r';
-  else if (e.key === 'Backspace') data = '\177';
+  else if (e.key === 'Backspace') data = '\x7f';
   else if (e.key === 'Tab') data = '\t';
-  else if (e.key === 'Escape') data = '\033';
-  else if (e.key === 'ArrowUp') data = '\033[A';
-  else if (e.key === 'ArrowDown') data = '\033[B';
-  else if (e.key === 'ArrowRight') data = '\033[C';
-  else if (e.key === 'ArrowLeft') data = '\033[D';
+  else if (e.key === 'Escape') data = '\x1b';
+  else if (e.key === 'ArrowUp') data = '\x1b[A';
+  else if (e.key === 'ArrowDown') data = '\x1b[B';
+  else if (e.key === 'ArrowRight') data = '\x1b[C';
+  else if (e.key === 'ArrowLeft') data = '\x1b[D';
   else if (e.key.length === 1 && !e.metaKey) data = e.key;
   if (data !== null) {
     e.preventDefault();
