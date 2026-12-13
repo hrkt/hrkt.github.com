@@ -34,18 +34,15 @@ const encoder = new TextEncoder();
 function sendInput(data) {
   for (const b of encoder.encode(data)) riscv.put_input(b);
 }
-terminal.onData(sendInput);
 
-// Safari + old xterm.js: keyboard input may never reach
-// onData (focus/textarea handling). Fall back to our own
-// keydown handling, but only while onData has never fired,
-// so browsers where xterm input works do not get double input.
-let xtermInputSeen = false;
-terminal.onData(() => { xtermInputSeen = true; });
+// Keyboard input is handled here, not by xterm's onData:
+// the bundled old xterm.js does not deliver key input on
+// Safari. One input path for every browser; xterm only
+// renders. IME composition text arrives via compositionend.
 document.getElementById('terminal').addEventListener('click',
   () => terminal.focus());
 document.addEventListener('keydown', e => {
-  if (xtermInputSeen || e.isComposing) return;
+  if (e.isComposing) return;
   let data = null;
   if (e.ctrlKey && e.key.length === 1) {
     const c = e.key.toLowerCase().charCodeAt(0) - 96;
@@ -69,8 +66,15 @@ document.addEventListener('keydown', e => {
   }
 }, true);
 document.addEventListener('compositionend', e => {
-  if (!xtermInputSeen && e.data) sendInput(e.data);
-});
+  if (e.data) sendInput(e.data);
+}, true);
+document.addEventListener('paste', e => {
+  const text = e.clipboardData && e.clipboardData.getData('text');
+  if (text) {
+    e.preventDefault();
+    sendInput(text.replace(/\n/g, '\r'));
+  }
+}, true);
 
 const decoder = new TextDecoder();
 function drainOutput() {
