@@ -16,7 +16,6 @@
   起動まで少し時間がかかります。プロンプト <code>nish&gt;</code> が出たら <code>help</code> や <code>ls</code> をどうぞ。
   <code>run uux.elf wiki KosabaOS</code> で Wikipedia の要約をホストブリッジ経由で引けます。</header>
 <div id="terminal"></div>
-<div id="debug" style="padding:4px 12px;font-size:12px;color:#888">key debug: (none yet)</div>
 <script type="module">
 import init, { WasmRiscv } from './pkg/riscv_emu_rust_wasm.js';
 
@@ -42,11 +41,7 @@ function sendInput(data) {
 // renders. IME composition text arrives via compositionend.
 document.getElementById('terminal').addEventListener('click',
   () => terminal.focus());
-const debugEl = document.getElementById('debug');
 document.addEventListener('keydown', e => {
-  debugEl.textContent = 'key debug: key=' + JSON.stringify(e.key) +
-    ' code=' + e.code + ' composing=' + e.isComposing +
-    ' keyCode=' + e.keyCode;
   if (e.isComposing) return;
   let data = null;
   if (e.ctrlKey && e.key.length === 1) {
@@ -71,8 +66,6 @@ document.addEventListener('keydown', e => {
   }
 }, true);
 document.addEventListener('compositionend', e => {
-  debugEl.textContent = 'key debug: compositionend data=' +
-    JSON.stringify(e.data);
   if (e.data) sendInput(e.data);
 }, true);
 document.addEventListener('paste', e => {
