@@ -58,12 +58,16 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') data = '\x1b[B';
   else if (e.key === 'ArrowRight') data = '\x1b[C';
   else if (e.key === 'ArrowLeft') data = '\x1b[D';
+  else if (e.key === 'Home') data = '\x1b[H';
+  else if (e.key === 'End') data = '\x1b[F';
+  else if (e.key === 'Delete') data = '\x1b[3~';
   else if (e.key.length === 1 && !e.metaKey) data = e.key;
   if (data !== null) {
     e.preventDefault();
+    e.stopPropagation();
     sendInput(data);
   }
-});
+}, true);
 document.addEventListener('compositionend', e => {
   if (!xtermInputSeen && e.data) sendInput(e.data);
 });
