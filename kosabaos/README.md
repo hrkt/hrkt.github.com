@@ -14,13 +14,13 @@ riscv-rust の上で無改造で動かすデモです。カーネルを Wasm 向
 
 ```
 ls
-run uux.elf wiki 富士山
-run uux.elf wiki RISC-V > out.txt
+uux wiki 富士山
+uux wiki RISC-V > out.txt
 cat out.txt
 help
 ```
 
-`uux.elf` はホストブリッジの例です。ゲスト側が専用デバイスへ
+`uux` はホストブリッジの例です。ゲスト側が専用デバイスへ
 リクエスト行を書き、ページ側の JavaScript が fetch して結果を
 返します。現在対応しているのは `wiki` のみで、日本語版 Wikipedia
 の要約を取得します。ネットワークスタックを持たない OS が、
